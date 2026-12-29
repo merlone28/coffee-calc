@@ -1,8 +1,7 @@
-import { ICON } from './core.js';
+import { ICON, fmt } from './core.js';
 import { METHODS } from './data/methods.js';
-import { activeRecipe } from './data/recipes.js';
 import { mTimerCfg, t } from './i18n.js';
-import { $, getVals, state } from './app.js';
+import { $, currentBrew, state } from './app.js';
 import { notifyUser } from './notify.js';
 
 // ===== Timer guidato =====
@@ -42,12 +41,9 @@ function showPanel(id) {
 function openTimer() {
   const key = state.method;
   const m = METHODS[key];
-  const v = getVals(key);
-  const water = Math.round(v.dose * v.ratio);
-  const cfg = mTimerCfg(key, v.dose, water, state.cbMode);
+  timer.snapshot = currentBrew();
+  const cfg = mTimerCfg(key, timer.snapshot.dose, timer.snapshot.water, state.cbMode);
   timer.type = cfg.type;
-  const snapRec = activeRecipe(key);
-  timer.snapshot = { method: key, methodName: m.name, dose: v.dose, water: water, ratio: v.ratio, temp: m.temp ? v.temp : undefined, cbMode: m.coldbrew ? state.cbMode : undefined, recipe: snapRec ? snapRec.id : undefined, recipeTag: snapRec ? snapRec.chip : undefined };
   $('timerOverlay').classList.add('show');
   $('timerMethodName').textContent = m.name;
   document.body.style.overflow = 'hidden';
@@ -73,14 +69,14 @@ function openTimer() {
     tickManual();
   } else if (cfg.type === 'longform') {
     showPanel('timerLongformPanel');
-    timer.hours = cfg.hours; timer.dose = cfg.dose; timer.water = cfg.water;
+    timer.hours = cfg.hours;
+    $('timerLongformInfo').textContent = t('longformInfo')(cfg.hours);
     const saved = loadColdbrewTimer();
     if (saved) {
       showLongformActive(saved);
     } else {
       $('timerLongformIdle').classList.remove('hidden');
       $('timerLongformActive').classList.add('hidden');
-      $('timerLongformInfo').textContent = t('longformInfo')(cfg.hours);
     }
   }
 }
@@ -146,12 +142,25 @@ function renderManualStep() {
 
 // --- Longform (cold brew) ---
 function loadColdbrewTimer() {
-  try { const s = JSON.parse(localStorage.getItem(LS_TIMER_KEY)); if (s && s.end > 0) return s; } catch (e) {}
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_TIMER_KEY));
+    if (s && Number.isFinite(s.end) && s.end > 0 && Number.isFinite(s.dose) && s.dose > 0 &&
+        Number.isFinite(s.water) && s.water > 0) return s;
+  } catch (e) {}
   return null;
 }
 function saveColdbrewTimer(s) { try { localStorage.setItem(LS_TIMER_KEY, JSON.stringify(s)); } catch (e) {} }
 function clearColdbrewTimer() { try { localStorage.removeItem(LS_TIMER_KEY); } catch (e) {} }
 function showLongformActive(s) {
+  // Alla riapertura il calcolatore può già mostrare una ricetta diversa.
+  // Le versioni precedenti conservavano soltanto dose e acqua arrotondata al grammo.
+  const ratio = Number.isFinite(s.ratio) ? s.ratio : Math.round(s.water / s.dose * 2) / 2;
+  timer.snapshot = {
+    method: 'coldbrew', methodName: METHODS.coldbrew.name, dose: s.dose, water: s.water, ratio,
+    cbMode: s.cbMode || (ratio >= 12 ? 'rtd' : 'conc'), recipe: s.recipe, recipeTag: s.recipeTag,
+    fixed: s.fixed, roast: s.roast
+  };
+  $('timerLongformRecipe').textContent = [s.recipeTag, `${fmt(s.dose)} g → ${fmt(s.water)} g`].filter(Boolean).join(' · ');
   $('timerLongformIdle').classList.add('hidden');
   $('timerLongformActive').classList.remove('hidden');
   $('timerSaveDiaryLongform').classList.remove('hidden');
@@ -171,8 +180,8 @@ function showLongformActive(s) {
     $('timerLongformRemaining').textContent = `${h}h ${mnt}m`;
     $('timerLongformEndInfo').textContent = `${t('longformReadyAt')} ${endStr}`;
   }
-  tickLong();
   timer.cbInterval = setInterval(tickLong, 30000);
+  tickLong();
 }
 
 export function initTimer() {
@@ -220,7 +229,7 @@ export function initTimer() {
   });
   $('timerLongformStart').addEventListener('click', () => {
     const start = Date.now(), end = start + timer.hours * 3600 * 1000;
-    const s = { start, end, hours: timer.hours, dose: timer.dose, water: timer.water };
+    const s = { start, end, hours: timer.hours, ...currentBrew() };
     saveColdbrewTimer(s);
     showLongformActive(s);
   });

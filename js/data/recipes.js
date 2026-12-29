@@ -198,32 +198,32 @@ export const RECIPES = {
       },
       dose: 14, ratio: 6, temp: 80, grind: 2,
       steps: {
-        it: (d, w) => [
+        it: (d, w, temp = 80) => [
           `Filtro nel cappuccio, avvita e appoggia su una tazza robusta. Aggiungi ${W(d)} macinato fine.`,
-          `Versa ${W(w)} di acqua a <b>80 °C</b> (una temperatura bassa è la scelta deliberata di Adler).`,
+          `Versa ${W(w)} di acqua a <b>${temp} °C</b>.`,
           `Mescola per <b>10 secondi</b>.`,
           `Premi dolcemente per 20–40 secondi, fermandoti al sibilo.`,
           `È un concentrato: bevilo così stile espresso o allunga con acqua calda stile americano.`
         ],
-        en: (d, w) => [
+        en: (d, w, temp = 80) => [
           `Filter in the cap, screw on and place on a sturdy mug. Add ${W(d)} of fine grind.`,
-          `Pour ${W(w)} of water at <b>80 °C</b> (the low temperature is Adler's deliberate choice).`,
+          `Pour ${W(w)} of water at <b>${temp} °C</b>.`,
           `Stir for <b>10 seconds</b>.`,
           `Press gently for 20–40 seconds, stop at the hiss.`,
           `It's a concentrate: drink as-is espresso-style, or top up with hot water americano-style.`
         ]
       },
-      timer: (d, w, en) => ({
+      timer: (d, w, en, temp = 80) => ({
         type: 'manual',
         steps: en ? [
           `Filter in cap, ${fmt(d)} g fine grind in the chamber`,
-          `Pour ${fmt(w)} g of water at 80 °C`,
+          `Pour ${fmt(w)} g of water at ${temp} °C`,
           'Stir 10 seconds',
           'Press gently 20–40 s',
           'Dilute to taste'
         ] : [
           `Filtro nel cappuccio, ${fmt(d)} g macinato fine`,
-          `Versa ${fmt(w)} g d'acqua a 80 °C`,
+          `Versa ${fmt(w)} g d'acqua a ${temp} °C`,
           'Mescola 10 secondi',
           'Premi dolcemente 20–40 s',
           'Allunga a piacere'
@@ -240,25 +240,25 @@ export const RECIPES = {
       },
       dose: 14, ratio: 14.5, temp: 96, grind: 2,
       steps: {
-        it: (d, w) => [
+        it: (d, w, temp = 96) => [
           `Sciacqua il filtro per 10 secondi. AeroPress dritta sul server, aggiungi ${W(d)} macinato fine.`,
-          `${T('0:00')} — Versa ${W(w)} d'acqua a 96 °C e mescola <b>esattamente 3 volte</b> avanti e indietro.`,
+          `${T('0:00')} — Versa ${W(w)} d'acqua a ${temp} °C e mescola <b>esattamente 3 volte</b> avanti e indietro.`,
           `Appoggia lo stantuffo sulla camera (il vuoto ferma il gocciolamento) e attendi ${T('1:00')}.`,
           `Togli lo stantuffo e mescola <b>di nuovo 3 volte</b>: né di più né di meno, cambia l'estrazione.`,
           `Premi col peso del corpo, senza forzare, per ~30 secondi. Totale ~${T('2:00')}.`
         ],
-        en: (d, w) => [
+        en: (d, w, temp = 96) => [
           `Rinse the filter for 10 seconds. AeroPress upright on the server, add ${W(d)} of fine grind.`,
-          `${T('0:00')} — Pour ${W(w)} of water at 96 °C and stir <b>exactly 3 times</b> back and forth.`,
+          `${T('0:00')} — Pour ${W(w)} of water at ${temp} °C and stir <b>exactly 3 times</b> back and forth.`,
           `Rest the plunger on the chamber (the vacuum stops the dripping) and wait ${T('1:00')}.`,
           `Remove the plunger and stir <b>3 more times</b>: no more, no less — it changes the extraction.`,
           `Press with your body weight, no forcing, for ~30 seconds. Total ~${T('2:00')}.`
         ]
       },
-      timer: (d, w, en) => ({
+      timer: (d, w, en, temp = 96) => ({
         type: 'guided', total: 120,
         steps: [
-          { at: 0, title: en ? 'Pour + 3 stirs' : 'Versa + 3 giri', detail: en ? `${fmt(w)} g at 96 °C, stir 3 times, plunger on top` : `${fmt(w)} g a 96 °C, 3 giri, stantuffo appoggiato` },
+          { at: 0, title: en ? 'Pour + 3 stirs' : 'Versa + 3 giri', detail: en ? `${fmt(w)} g at ${temp} °C, stir 3 times, plunger on top` : `${fmt(w)} g a ${temp} °C, 3 giri, stantuffo appoggiato` },
           { at: 60, title: en ? '3 stirs + press' : '3 giri + premi', detail: en ? 'Stir exactly 3 times, then press ~30 s' : 'Mescola esattamente 3 volte, poi premi ~30 s' }
         ]
       })
@@ -311,27 +311,27 @@ export const RECIPES = {
       },
       dose: 20, ratio: 14, temp: 93, grind: 4,
       steps: {
-        it: (d, w) => [
+        it: (d, w, temp = 93) => [
           `Valvola <b>aperta</b>, filtro sciacquato. Aggiungi ${W(d)} di caffè (macinatura media).`,
-          `${T('0:00')} — 1ª versata: ${W(d * 3)} a 93 °C, dal centro verso l'esterno.`,
+          `${T('0:00')} — 1ª versata: ${W(d * 3)} a ${temp} °C, dal centro verso l'esterno.`,
           `${T('0:45')} — 2ª versata: fino a ${W(d * 6)} totali. Intanto <b>abbassa l'acqua a ~70 °C</b> aggiungendo acqua fredda al bollitore.`,
           `${T('1:15')} — <b>Chiudi la valvola</b> e versa ${W(w - d * 6)} a 70 °C (totale ${W(w)}).`,
           `${T('1:45')} — <b>Apri la valvola</b> e lascia drenare.`,
           `Drawdown entro ${T('3:00')} circa. Se risulta troppo forte, allunga con poca acqua calda.`
         ],
-        en: (d, w) => [
+        en: (d, w, temp = 93) => [
           `Valve <b>open</b>, rinsed filter. Add ${W(d)} of coffee (medium grind).`,
-          `${T('0:00')} — 1st pour: ${W(d * 3)} at 93 °C, centre outwards.`,
+          `${T('0:00')} — 1st pour: ${W(d * 3)} at ${temp} °C, centre outwards.`,
           `${T('0:45')} — 2nd pour: up to ${W(d * 6)} total. Meanwhile <b>cool your water to ~70 °C</b> by adding cold water to the kettle.`,
           `${T('1:15')} — <b>Close the valve</b> and pour ${W(w - d * 6)} at 70 °C (total ${W(w)}).`,
           `${T('1:45')} — <b>Open the valve</b> and let it drain.`,
           `Drawdown by about ${T('3:00')}. If too strong, top up with a little hot water.`
         ]
       },
-      timer: (d, w, en) => ({
+      timer: (d, w, en, temp = 93) => ({
         type: 'guided', total: 180,
         steps: [
-          { at: 0, title: en ? '1st pour (valve open)' : '1ª versata (valvola aperta)', detail: `${fmt(d * 3)} g · 93 °C` },
+          { at: 0, title: en ? '1st pour (valve open)' : '1ª versata (valvola aperta)', detail: `${fmt(d * 3)} g · ${temp} °C` },
           { at: 45, title: en ? '2nd pour' : '2ª versata', detail: en ? `Up to ${fmt(d * 6)} g total · cool water to 70 °C` : `Fino a ${fmt(d * 6)} g totali · porta l'acqua a 70 °C` },
           { at: 75, title: en ? 'Close valve + pour' : 'Chiudi valvola + versa', detail: en ? `${fmt(w - d * 6)} g at 70 °C (total ${fmt(w)} g)` : `${fmt(w - d * 6)} g a 70 °C (totale ${fmt(w)} g)` },
           { at: 105, title: en ? 'Open valve' : 'Apri la valvola', detail: en ? 'Let it drain until ~3:00' : 'Lascia drenare fino a ~3:00' }
@@ -471,7 +471,7 @@ export const RECIPES = {
         it: 'Pronto da bere a 60 g/L, 12 ore esatte in frigo e doppia filtrazione: pulito, dolce, mai amaro.',
         en: 'Ready to drink at 60 g/L, exactly 12 hours in the fridge and double filtration: clean, sweet, never bitter.'
       },
-      dose: 60, ratio: 16, cbMode: 'rtd',
+      dose: 60, ratio: 16, cbMode: 'rtd', grind: 5,
       steps: {
         it: (d, w) => [
           `Macina medio-grossa ${W(d)} di caffè e mettilo nel contenitore.`,
@@ -498,7 +498,7 @@ export const RECIPES = {
         it: 'Concentrato 1:5 a temperatura ambiente con bagnatura a strati e senza mescolare: da diluire 1:2 o 1:3.',
         en: 'A 1:5 room-temperature concentrate with layered wetting and no stirring: dilute 1:2 or 1:3.'
       },
-      dose: 100, ratio: 5, cbMode: 'conc',
+      dose: 100, ratio: 5, cbMode: 'conc', grind: 6,
       steps: {
         it: (d, w) => [
           `Macina <b>grossa</b> ${W(d)} di caffè.`,

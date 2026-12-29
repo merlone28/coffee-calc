@@ -12,10 +12,12 @@ const STR = {
     roastRowLabel: 'Tostatura', roastedOnLabel: 'Tostato il',
     roastLight: 'Chiara', roastMedium: 'Media', roastDark: 'Scura',
     methodEyebrow: 'Metodo', grindLabel: 'Macinatura consigliata', grindFine: 'Fine', grindCoarse: 'Grossa',
+    grindLevels: ['finissima', 'fine', 'medio-fine', 'media', 'medio-grossa', 'grossa', 'molto grossa'],
     cbConc: 'Concentrato (da diluire)', cbRtd: 'Pronto da bere',
     doseWaterEyebrow: 'Dose e acqua', doseLabel: 'Caffè (g)', waterLabel: 'Acqua (g / ml)',
     doseLabelWD: 'Caffè nel filtro (g)', waterLabelWD: 'Acqua in caldaia (g / ml)',
     ratioLabelText: 'Rapporto caffè : acqua', rvCoffeeWord: 'Caffè', rvWaterWord: 'Acqua',
+    fixedLabel: 'Al cambio di rapporto mantieni', rtdHint: 'Da 1:12 a 1:16 · Pronto da bere senza diluizione',
     resultEyebrow: 'Risultato', rbCoffee: 'Caffè', rbWater: 'Acqua', rbRatio: 'Rapporto',
     rbFinalDrink: 'Bevanda finale (dopo diluizione 1:1)', rbCups: 'Tazze da 200 ml',
     timerBtnDefault: 'Avvia timer guidato', timerBtnMoka: 'Cronometro moka', timerBtnColdbrew: 'Timer infusione a freddo',
@@ -88,7 +90,7 @@ const STR = {
     eyTipOver: 'Prova una macinatura più grossa, meno tempo o acqua meno calda.',
     eyNonFilter: 'Il target 18–22 % vale per il filtro: per moka e cold brew usalo solo per confrontare le tue infusioni.',
     diaryImportInvalid: 'File non valido: seleziona un backup del diario esportato da questa app.',
-    recipeReloaded: "Ricetta ricaricata dall'ultima infusione.",
+    recipeReloaded: 'Ricetta caricata dal diario.',
     canvasHeader: 'RICETTA CAFFÈ', canvasCoffee: 'Caffè', canvasWater: 'Acqua', canvasRatio: 'Rapporto',
     canvasPct: (c, w) => `${c}% caffè · ${w}% acqua`,
     canvasRoastGrind: 'TOSTATURA · MACINATURA CONSIGLIATA', canvasLevel: (g) => `livello ${g} di 7`,
@@ -107,6 +109,8 @@ const STR = {
     freshDay: (d) => d === 0 ? 'Oggi' : `Giorno ${d}`,
     freshPhases: { degas: 'Degasaggio', peak: 'Picco di freschezza', good: 'Ancora buono', fading: 'In calo', stale: 'Oltre il meglio' },
     diaryFilterAll: 'Tutti',
+    diarySearch: 'Cerca metodo, ricetta o note', diaryReset: 'Azzera filtri',
+    diaryMatches: (n, total) => n ? `${n} di ${total} infusioni` : 'Nessuna infusione trovata',
     diaryEditTitle: 'Modifica infusione', diaryUpdated: 'Infusione aggiornata!',
     diaryDeleteConfirm: 'Elimino?',
     diaryImportSkipped: (s) => ` · ${s} già presente${s === 1 ? '' : 'i'}`,
@@ -127,10 +131,12 @@ const STR = {
     roastRowLabel: 'Roast', roastedOnLabel: 'Roasted on',
     roastLight: 'Light', roastMedium: 'Medium', roastDark: 'Dark',
     methodEyebrow: 'Method', grindLabel: 'Recommended grind', grindFine: 'Fine', grindCoarse: 'Coarse',
+    grindLevels: ['extra fine', 'fine', 'medium-fine', 'medium', 'medium-coarse', 'coarse', 'extra coarse'],
     cbConc: 'Concentrate (to dilute)', cbRtd: 'Ready to drink',
     doseWaterEyebrow: 'Dose and water', doseLabel: 'Coffee (g)', waterLabel: 'Water (g / ml)',
     doseLabelWD: 'Coffee in filter (g)', waterLabelWD: 'Water in boiler (g / ml)',
     ratioLabelText: 'Coffee : water ratio', rvCoffeeWord: 'Coffee', rvWaterWord: 'Water',
+    fixedLabel: 'When changing ratio, keep', rtdHint: '1:12 to 1:16 · Ready to drink without dilution',
     resultEyebrow: 'Result', rbCoffee: 'Coffee', rbWater: 'Water', rbRatio: 'Ratio',
     rbFinalDrink: 'Final drink (after 1:1 dilution)', rbCups: '200 ml cups',
     timerBtnDefault: 'Start guided timer', timerBtnMoka: 'Moka stopwatch', timerBtnColdbrew: 'Cold brew timer',
@@ -203,7 +209,7 @@ const STR = {
     eyTipOver: 'Try a coarser grind, less time or cooler water.',
     eyNonFilter: 'The 18–22 % target is defined for filter coffee: for moka and cold brew use it only to compare your own brews.',
     diaryImportInvalid: 'Invalid file: pick a diary backup exported from this app.',
-    recipeReloaded: 'Recipe reloaded from your last brew.',
+    recipeReloaded: 'Recipe loaded from your diary.',
     canvasHeader: 'COFFEE RECIPE', canvasCoffee: 'Coffee', canvasWater: 'Water', canvasRatio: 'Ratio',
     canvasPct: (c, w) => `${c}% coffee · ${w}% water`,
     canvasRoastGrind: 'ROAST · RECOMMENDED GRIND', canvasLevel: (g) => `level ${g} of 7`,
@@ -222,6 +228,8 @@ const STR = {
     freshDay: (d) => d === 0 ? 'Today' : `Day ${d}`,
     freshPhases: { degas: 'Degassing', peak: 'Peak freshness', good: 'Still good', fading: 'Fading', stale: 'Past its best' },
     diaryFilterAll: 'All',
+    diarySearch: 'Search methods, recipes or notes', diaryReset: 'Clear filters',
+    diaryMatches: (n, total) => n ? `${n} of ${total} brews` : 'No matching brews',
     diaryEditTitle: 'Edit brew', diaryUpdated: 'Brew updated!',
     diaryDeleteConfirm: 'Delete?',
     diaryImportSkipped: (s) => ` · ${s} already there`,
@@ -241,17 +249,31 @@ export function mLang() { return state.lang === 'en' ? 'en' : 'it'; }
 export function mType(key) { return mLang() === 'en' ? METHODS_EN[key].type : METHODS[key].type; }
 export function mDesc(key) { return mLang() === 'en' ? METHODS_EN[key].desc : METHODS[key].desc; }
 export function mHint(key) { return mLang() === 'en' ? METHODS_EN[key].hint : METHODS[key].hint; }
-export function mSpecsOf(key) { return mLang() === 'en' ? METHODS_EN[key].specs : METHODS[key].specs; }
+// Le indicazioni della ricetta valgono sia per la procedura sia per l'immagine condivisa.
+export function mSpecsOf(key, temp) {
+  const en = mLang() === 'en';
+  const specs = { ...(en ? METHODS_EN[key] : METHODS[key]).specs };
+  if (METHODS[key].temp && Number.isFinite(temp)) specs[en ? 'Temperature' : 'Temperatura'] = temp + ' °C';
+  const recipe = activeRecipe(key);
+  if (!recipe) return specs;
+  if (recipe.grind) specs[en ? 'Grind' : 'Macinatura'] = t('grindLevels')[recipe.grind - 1];
+  const timer = recipe.timer(recipe.dose, recipe.dose * recipe.ratio, en);
+  const time = en ? 'Time' : 'Tempo';
+  if (timer.total) specs[time] = Math.floor(timer.total / 60) + ':' + String(timer.total % 60).padStart(2, '0');
+  else if (timer.hours) specs[time] = timer.hours + ' h';
+  else delete specs[time];
+  return specs;
+}
 export function mPresetLabel(key, i) { return mLang() === 'en' ? METHODS_EN[key].presets[i] : METHODS[key].presets[i].label; }
 export function mSteps(key, d, w, mode) { return mLang() === 'en' ? METHODS_EN[key].steps(d, w, mode) : METHODS[key].steps(d, w, mode); }
 export function stepsFor(key, d, w) {
   const rec = activeRecipe(key);
-  if (rec) return rec.steps[mLang() === 'en' ? 'en' : 'it'](d, w);
+  if (rec) return rec.steps[mLang()](d, w, state.vals[key].temp);
   return mSteps(key, d, w, state.cbMode);
 }
 export function mTimerCfg(key, d, w, mode) {
   const rec = activeRecipe(key);
-  if (rec && rec.timer) return rec.timer(d, w, mLang() === 'en');
+  if (rec && rec.timer) return rec.timer(d, w, mLang() === 'en', state.vals[key].temp);
   const base = METHODS[key].timer(d, w, mode);
   if (mLang() !== 'en') return base;
   const enT = METHODS_EN[key].timerText(d, w, mode);

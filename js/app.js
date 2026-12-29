@@ -1,7 +1,7 @@
-import { fmt } from './core.js';
+import { ROAST } from './core.js';
 import { isCustom, updateUnitsBtn } from './units.js';
 import { LS_KEY, METHODS, ORDER } from './data/methods.js';
-import { RECIPES } from './data/recipes.js';
+import { RECIPES, activeRecipe } from './data/recipes.js';
 import { t } from './i18n.js';
 import { applyTheme, render } from './render.js';
 import { updateBellIcon } from './notify.js';
@@ -38,6 +38,9 @@ export function applyLang() {
   const cr = document.querySelector('.toggle[data-cb="rtd"]'); if (cr) cr.textContent = t('cbRtd');
   $('doseWaterEyebrow').textContent = t('doseWaterEyebrow');
   $('ratioLabelText').textContent = t('ratioLabelText');
+  $('fixedLabel').textContent = t('fixedLabel');
+  $('fixedDose').textContent = t('rbCoffee');
+  $('fixedWater').textContent = t('rbWater');
   $('resultEyebrow').textContent = t('resultEyebrow');
   $('shareBtn').textContent = t('shareLinkBtn');
   $('shareImageBtn').textContent = t('shareImageBtn');
@@ -73,14 +76,65 @@ export function applyLang() {
 
 export const state = { method: 'v60', cbMode: 'conc', roast: 'medium', lang: 'it', units: { weight: 'g', volume: 'ml', temp: 'c' }, vals: {} };
 
+export function ratioRange(key) {
+  const m = METHODS[key];
+  return m.coldbrew && state.cbMode === 'rtd'
+    ? { min: 12, max: 16, ratio: 14 }
+    : { min: m.min, max: m.max, ratio: m.ratio };
+}
+
+// Normalizza anche i valori di versioni precedenti, link e diario prima di calcolare l'acqua.
 export function getVals(key) {
-  if (!state.vals[key]) {
-    const m = METHODS[key];
-    let ratio = m.ratio;
-    if (m.coldbrew && state.cbMode === 'rtd') ratio = 14;
-    state.vals[key] = { dose: m.dose, ratio: ratio };
+  const m = METHODS[key];
+  if (!state.vals[key] || typeof state.vals[key] !== 'object' || Array.isArray(state.vals[key])) state.vals[key] = {};
+  const v = state.vals[key];
+  const { min, max, ratio } = ratioRange(key);
+  v.ratio = Number.isFinite(v.ratio) && v.ratio > 0
+    ? Math.max(min, Math.min(max, Math.round(v.ratio * 2) / 2)) : ratio;
+  if (!validDose(v.dose, v.ratio)) v.dose = m.dose;
+  if (!Number.isFinite(v.temp)) delete v.temp;
+  if (v.fixed !== 'dose' && v.fixed !== 'water') v.fixed = m.waterDriven ? 'water' : 'dose';
+  return v;
+}
+
+// Limiti compatibili con le voci accettate dal diario.
+export const validDose = (dose, ratio) => Number.isFinite(dose) && dose >= 0.1 && dose <= 5000 && dose * ratio <= 50000;
+// Non usare il valore arrotondato del campo come base per i successivi cambi di rapporto.
+export const waterFor = v => Number((v.dose * v.ratio).toFixed(6));
+export function changeRatio(v, ratio) {
+  const dose = v.fixed === 'water' ? waterFor(v) / ratio : v.dose;
+  if (!validDose(dose, ratio)) return false;
+  v.dose = dose;
+  v.ratio = ratio;
+  return true;
+}
+
+export function currentBrew() {
+  const method = state.method, m = METHODS[method], v = getVals(method);
+  const recipe = activeRecipe(method);
+  return {
+    method, methodName: m.name, dose: v.dose, water: waterFor(v), ratio: v.ratio,
+    fixed: v.fixed, roast: state.roast, temp: m.temp ? v.temp : undefined,
+    cbMode: m.coldbrew ? state.cbMode : undefined, recipe: recipe?.id, recipeTag: recipe?.chip
+  };
+}
+
+// Percorso comune per una ricetta ricevuta via link o ripresa dal diario.
+export function loadBrew(brew) {
+  const key = brew.method;
+  if (!ORDER.includes(key)) return;
+  const recipe = RECIPES[key]?.find(r => r.id === brew.recipe);
+  const v = { dose: brew.dose, ratio: brew.ratio, fixed: brew.fixed };
+  if (recipe) v.recipe = recipe.id;
+  if (METHODS[key].coldbrew) {
+    state.cbMode = recipe?.cbMode || brew.cbMode || (brew.ratio >= 12 ? 'rtd' : 'conc');
   }
-  return state.vals[key];
+  if (Object.hasOwn(ROAST, brew.roast)) state.roast = brew.roast;
+  if (METHODS[key].temp && Number.isFinite(brew.temp) && brew.temp > 0) v.temp = Math.round(brew.temp);
+  state.method = key;
+  state.vals[key] = v;
+  getVals(key);
+  save();
 }
 export function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
 
@@ -126,18 +180,6 @@ export function renderFreshness() {
   el.classList.remove('hidden');
 }
 
-export function updateRatioVisual(dose, water) {
-  if (!$('rvCoffee')) return; // barra visuale rimossa dal layout
-  const total = dose + water;
-  if (!total) return;
-  const cPct = (dose / total) * 100;
-  const wPct = 100 - cPct;
-  $('rvCoffee').style.flexBasis = cPct + '%';
-  $('rvWater').style.flexBasis = wPct + '%';
-  $('rvCoffeeLabel').textContent = `${fmt(dose)} g · ${cPct.toFixed(1)}%`;
-  $('rvWaterLabel').textContent = `${fmt(water)} g · ${wPct.toFixed(1)}%`;
-}
-
 // Lingua dell'interfaccia dalle preferenze del browser: la prima tra italiano e inglese
 // nell'elenco; se nessuna è supportata, inglese (l'italiano resta il default solo per chi lo chiede).
 export function detectLang(languages) {
@@ -153,7 +195,14 @@ export function initApp() {
   let hasSaved = false;
   try {
     const saved = JSON.parse(localStorage.getItem(LS_KEY));
-    if (saved && METHODS[saved.method]) { Object.assign(state, saved); hasSaved = true; }
+    if (saved && ORDER.includes(saved.method)) {
+      Object.assign(state, saved);
+      if (!state.vals || typeof state.vals !== 'object' || Array.isArray(state.vals)) state.vals = {};
+      if (state.cbMode !== 'rtd') state.cbMode = 'conc';
+      if (state.lang !== 'en') state.lang = 'it';
+      if (!Object.hasOwn(ROAST, state.roast)) state.roast = 'medium';
+      hasSaved = true;
+    }
   } catch (e) {}
   // Prima visita: nessuna scelta salvata, quindi si parte dalla lingua del browser
   if (!hasSaved) state.lang = detectLang(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]);
@@ -163,22 +212,12 @@ export function initApp() {
     if (params.has('lang') && (params.get('lang') === 'en' || params.get('lang') === 'it')) {
       state.lang = params.get('lang');
     }
-    if (params.has('m') && METHODS[params.get('m')]) {
-      const key = params.get('m');
-      const d = parseFloat(params.get('d'));
-      const r = parseFloat(params.get('r'));
-      state.method = key;
-      if (params.has('cb')) state.cbMode = params.get('cb') === 'rtd' ? 'rtd' : 'conc';
-      state.vals = state.vals || {};
-      state.vals[key] = {
-        dose: d > 0 ? d : METHODS[key].dose,
-        ratio: r > 0 ? r : METHODS[key].ratio
-      };
-      const tw = parseInt(params.get('tw'), 10);
-      if (tw > 0) state.vals[key].temp = tw;
-      const rc = params.get('rc');
-      if (rc && RECIPES[key] && RECIPES[key].find(r => r.id === rc)) state.vals[key].recipe = rc;
-      save();
+    if (ORDER.includes(params.get('m'))) {
+      loadBrew({
+        method: params.get('m'), dose: Number(params.get('d')), ratio: Number(params.get('r')),
+        temp: Number(params.get('tw')), recipe: params.get('rc'), roast: params.get('roast'),
+        fixed: params.get('fixed'), cbMode: ['rtd', 'conc'].includes(params.get('cb')) ? params.get('cb') : null
+      });
       if (window.history && window.history.replaceState) {
         window.history.replaceState({}, '', window.location.pathname);
       }

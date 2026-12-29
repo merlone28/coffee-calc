@@ -1,8 +1,9 @@
-import { fmt, val2 } from './core.js';
+import { fmt } from './core.js';
 import { convertText, massShort } from './units.js';
 import { METHODS } from './data/methods.js';
 import { mSpecsOf, mType, t } from './i18n.js';
-import { $, getVals, state } from './app.js';
+import { $, getVals, state, waterFor } from './app.js';
+import { activeRecipe } from './data/recipes.js';
 import { GRINDERS, gClicksTxt, gFmtPos, grinderSettingFor, gt } from './grinder.js';
 
 // ===== Condivisione ricetta =====
@@ -13,6 +14,8 @@ function buildShareUrl() {
   params.set('m', key);
   params.set('d', v.dose);
   params.set('r', v.ratio);
+  params.set('fixed', v.fixed);
+  params.set('roast', state.roast);
   if (METHODS[key].temp && v.temp != null) params.set('tw', v.temp);
   if (v.recipe) params.set('rc', v.recipe);
   params.set('lang', state.lang || 'it');
@@ -41,7 +44,8 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 function buildRecipeCanvas() {
   const key = state.method, m = METHODS[key], v = getVals(key);
-  const water = Math.round(v.dose * v.ratio);
+  const water = waterFor(v);
+  const recipe = activeRecipe(key);
   const W_ = 1080, H_ = 1350, pad = 84;
   const canvas = document.createElement('canvas');
   canvas.width = W_; canvas.height = H_;
@@ -63,7 +67,7 @@ function buildRecipeCanvas() {
 
   ctx.fillStyle = inkSoft;
   ctx.font = '500 32px "Chakra Petch", -apple-system, sans-serif';
-  ctx.fillText(mType(key), pad, 254);
+  ctx.fillText(recipe ? recipe.title[state.lang] + ' · ' + recipe.author : mType(key), pad, 254, W_ - 2 * pad);
 
   ctx.strokeStyle = line; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(pad, 300); ctx.lineTo(W_ - pad, 300); ctx.stroke();
@@ -73,7 +77,7 @@ function buildRecipeCanvas() {
     const x = pad + i * colW;
     ctx.fillStyle = color;
     ctx.font = '700 88px "JetBrains Mono", ui-monospace, Menlo, monospace';
-    ctx.fillText(value, x, 470);
+    ctx.fillText(value, x, 470, colW - 20);
     ctx.fillStyle = inkFaint;
     ctx.font = '700 24px "Chakra Petch", -apple-system, sans-serif';
     ctx.fillText(label, x, 508);
@@ -94,13 +98,13 @@ function buildRecipeCanvas() {
   ctx.fillText(t('canvasPct')((cPct * 100).toFixed(1), (100 - cPct * 100).toFixed(1)), pad, 642);
 
   let y = 722;
-  Object.entries(mSpecsOf(key)).forEach(([k2, val]) => {
+  Object.entries(mSpecsOf(key, v.temp)).forEach(([k2, val]) => {
     ctx.fillStyle = inkFaint;
     ctx.font = '700 24px "Chakra Petch", -apple-system, sans-serif';
     ctx.fillText(k2.toUpperCase(), pad, y);
     ctx.fillStyle = ink;
     ctx.font = '500 32px "Chakra Petch", -apple-system, sans-serif';
-    ctx.fillText(convertText(val2(k2, val)), pad, y + 38);
+    ctx.fillText(convertText(val), pad, y + 38, W_ - 2 * pad);
     y += 92;
   });
 
@@ -110,7 +114,7 @@ function buildRecipeCanvas() {
   ctx.fillText(t('canvasRoastGrind'), pad, y + 10);
   ctx.fillStyle = ink;
   ctx.font = '500 32px "Chakra Petch", -apple-system, sans-serif';
-  ctx.fillText(`${roastLabel} · ${t('canvasLevel')(m.grind)}`, pad, y + 48);
+  ctx.fillText(`${roastLabel} · ${t('canvasLevel')(recipe?.grind || m.grind)}`, pad, y + 48);
 
   const gs = grinderSettingFor(key);
   if (gs) {
