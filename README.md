@@ -12,10 +12,12 @@ Web app (PWA) per calcolare dosi, acqua e rapporti di estrazione per sei metodi 
 
 ## Funzionalità
 
-- **Calcolo bidirezionale**: inserisci i grammi di caffè o di acqua e l'altro valore si aggiorna automaticamente in base al rapporto scelto
-- **Rapporti corretti per metodo**: ogni tecnica ha il suo range (V60 1:14–1:17, moka 1:7–1:12, AeroPress 1:10–1:17, cold brew concentrato o pronto da bere)
+- **Calcolo bidirezionale** del peso del caffè e dell'acqua. Quando cambi rapporto, resta fissa l'ultima quantità inserita. Puoi scegliere anche direttamente **Caffè** o **Acqua**. L'app ricorda la scelta per ciascun metodo.
+- **Rapporti specifici** per V60 (1:14–1:17), moka (1:7–1:12), AeroPress (1:6–1:18,5) e cold brew concentrato (1:5–1:10) o pronto da bere (1:12–1:16).
 - **Procedura passo-passo** con tempi e quantità ricalcolate in tempo reale: bloom, versate parziali, apertura valvola, diluizione
-- **Preset rapidi**: tazze per i pour-over, taglie caldaia per la moka, volumi per il cold brew
+- **Preset rapidi** per fissare l'acqua in base al numero di tazze, alla caldaia o al volume. Per la moka l'acqua è fissa di default. Con una caldaia da 165 g, passando da 1:10 a 1:8 la dose sale da 16,5 g a 20,6 g e l'acqua resta a 165 g.
+- **Link delle ricette** con tostatura e quantità da tenere fissa. Il **timer del cold brew** conserva i dati della preparazione avviata anche se chiudi l'app e cambi ricetta prima di registrarla.
+- **Ricerca nel diario** per metodo, ricetta, autore o note, anche senza accenti. Puoi combinare la ricerca con il filtro per metodo. La ricerca copre l'intero diario e lascia invariati i grafici e i backup. Con **Ripeti** puoi ricaricare qualsiasi infusione con un metodo riconosciuto senza duplicare la voce.
 - **Profili macinino 1Zpresso** (X-Ultra, X-Pro S, J-Ultra, J-Max S, JX-Pro S, K-Ultra, K-Max, Q2/J): click di partenza e range per ogni metodo in formato giri.numero.click (fasce verificate per X-Ultra), possibilità di salvare il proprio setting per metodo
 - **Guida alla macinatura**: come leggere i numeri, taratura dello zero, tabella "nel bicchiere → cosa fare" con i click calcolati sul passo del tuo macinino, consigli per tostatura e freschezza
 - **Linee guida sull'acqua** secondo gli standard SCA: TDS, durezza, alcalinità, pH
@@ -47,12 +49,12 @@ js/main.js          punto d'ingresso: chiama gli init* nell'ordine e fa il primo
 js/core.js          formattazione, icone SVG
 js/data/            metodi (IT/EN) e ricette celebri
 js/i18n.js          stringhe IT/EN e helper di traduzione
-js/app.js           stato, tab, tostatura/freschezza, helper DOM
+js/app.js           stato, dosi e rapporti, ripristino ricette, tab, tostatura e freschezza
 js/grinder.js       profili macinino e guida alla macinatura
 js/render.js        render principale, banner, tema
 js/timer.js         timer guidato / manuale / cold brew
 js/notify.js        notifiche  ·  js/share.js  link e immagine
-js/diary.js         diario, confronto, import/export
+js/diary.js         diario, ricerca, ripetizione, confronto, import/export
 js/diary-store.js   archivio del diario (IndexedDB con copia in memoria, fallback localStorage)
 js/diary-sync.js    backup e unione di due diari (funzioni pure)
 js/diary-share.js   condivisione del backup e ricezione da "Condividi con..."
@@ -69,7 +71,7 @@ Il codice è in **moduli ES** nativi (`import`/`export`, nessun bundler). I modu
 ```bash
 npm start                 # server locale su http://localhost:8000
 npm install && npx playwright install chromium
-npm test                  # test di calcoli, macinini, import diario e accessibilità
+npm test                  # test in Chromium di calcoli, timer, diario, interfaccia e PWA
 ```
 
 Quando modifichi `index.html` o gli asset, incrementa `CACHE` in `sw.js` (e aggiungi eventuali nuovi file a `ASSETS`): gli utenti vedranno il banner "Nuova versione disponibile".

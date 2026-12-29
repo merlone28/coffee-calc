@@ -4,7 +4,7 @@ import { T, W, fmt } from '../core.js';
 export const METHODS_EN = {
   v60: {
     type: 'Pour-over',
-    desc: 'Conical pour-over: a clean, bright cup. The classic ratio is 1:15 (≈ 60 g/L).',
+    desc: 'A conical filter gives a clean, bright cup. The classic ratio is 1:15 (≈ 67 g/L).',
     specs: { 'Grind': 'medium-fine (sugar-like)', 'Temperature': '92–96 °C', 'Time': '2:30–3:30' },
     hint: '1:14 stronger · 1:17 lighter and more delicate',
     presets: ['1 cup (250 g)', '2 cups (400 g)', 'Carafe (600 g)'],

@@ -3,7 +3,7 @@ import { T, W, fmt } from '../core.js';
 export const METHODS = {
   v60: {
     name: 'Hario V60', icon: '🌀', type: 'Percolazione', dose: 20, ratio: 15, min: 14, max: 17, grind: 3, temp: [92, 96],
-    desc: 'Pour-over conico: tazza pulita e brillante. Il rapporto classico è 1:15 (≈ 60 g/L).',
+    desc: 'Il filtro conico dà una tazza pulita e brillante. Il rapporto classico è 1:15 (≈ 67 g/L).',
     specs: { 'Macinatura': 'media-fine (zucchero)', 'Temperatura': '92–96 °C', 'Tempo': '2:30–3:30' },
     hint: '1:14 più intenso · 1:17 più leggero e delicato',
     presets: [{ label: '1 tazza (250 g)', water: 250 }, { label: '2 tazze (400 g)', water: 400 }, { label: 'Caraffa (600 g)', water: 600 }],

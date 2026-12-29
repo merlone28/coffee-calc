@@ -997,3 +997,217 @@ test('condivisione: l\'app è una destinazione di "Condividi" e chiede conferma 
   assert.deepStrictEqual(errs, []);
   await ctx.close();
 });
+
+test('calcolatore: la moka mantiene la caldaia e la scelta si ricorda per metodo', async () => {
+  const pg = await browser.newPage({ locale: 'it-IT' });
+  await go(pg);
+  const fixed = field => pg.isChecked(`[name="fixed"][value="${field}"]`);
+  await pg.click('.tab[data-m="moka"]');
+  assert.ok(await fixed('water'));
+  await pg.click('.preset[data-i="2"]');
+  for (const ratio of ['9.5', '7', '12', '8']) await pg.fill('#ratioSlider', ratio);
+  assert.strictEqual(await pg.inputValue('#waterInput'), '165');
+  assert.strictEqual(await pg.inputValue('#doseInput'), '20.6');
+  assert.match(await pg.textContent('#mSteps'), /165 g[\s\S]*20,6 g/);
+  assert.strictEqual(await pg.locator('.preset.active').count(), 1);
+  await pg.click('#openTimerBtn');
+  assert.match(await pg.textContent('#timerManualTitle'), /165 g/);
+  await pg.click('#timerNextStep');
+  assert.match(await pg.textContent('#timerManualTitle'), /20,6 g/);
+  await pg.click('#timerClose');
+  await pg.click('.tab[data-m="v60"]');
+  assert.ok(await fixed('dose'));
+  await pg.fill('#waterInput', '350');
+  assert.ok(await fixed('water'));
+  await pg.fill('#ratioSlider', '14');
+  assert.strictEqual(await pg.inputValue('#doseInput'), '25');
+  await pg.check('[name="fixed"][value="dose"]');
+  await pg.fill('#ratioSlider', '16');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '400');
+  await pg.click('.preset[data-i="0"]');
+  await reload(pg);
+  assert.ok(await fixed('water'));
+  await pg.fill('#ratioSlider', '15');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '250');
+  await pg.fill('#doseInput', '18.2');
+  assert.ok(await fixed('dose'));
+  await pg.fill('#waterInput', '');
+  await pg.locator('#waterInput').blur();
+  assert.strictEqual(await pg.inputValue('#waterInput'), '273');
+  await pg.click('.tab[data-m="moka"]');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '165');
+  assert.ok(await fixed('water'));
+  await pg.close();
+});
+
+test('calcolatore: link, once, tostatura e diario mantengono le quantità della ricetta', async () => {
+  const pg = await browser.newPage({ locale: 'en-US' });
+  await go(pg);
+  await pg.click('.recipe-chip[data-r="kasuya46"]');
+  await pg.click('.roast-btn[data-r="dark"]');
+  await pg.fill('#tempSlider', '89');
+  await setUnits(pg, 'imperial');
+  await pg.fill('#waterInput', '12.35');
+  for (const ratio of ['17', '14.5', '16']) await pg.fill('#ratioSlider', ratio);
+  assert.strictEqual(await pg.inputValue('#waterInput'), '12.35');
+  await pg.evaluate(() => { navigator.share = async ({ url }) => { window.sentUrl = url; }; });
+  await pg.click('#shareBtn');
+  const link = await pg.evaluate(() => window.sentUrl);
+  const target = await browser.newPage();
+  await target.goto(link);
+  await target.waitForSelector('html[data-ready]');
+  assert.strictEqual(await target.inputValue('#tempSlider'), '89');
+  assert.strictEqual(await target.inputValue('#waterInput'), '350.1');
+  assert.ok(await target.isChecked('[name="fixed"][value="water"]'));
+  assert.strictEqual(await target.getAttribute('.recipe-chip.active', 'data-r'), 'kasuya46');
+  assert.match(await target.innerText('#mSpecs'), /coarse/);
+  assert.match(await target.innerText('#mSpecs'), /89 °C/);
+  await pg.click('#diaryAddBtn');
+  await pg.click('#diarySaveBtn');
+  const [entry] = await readDiaryDB(pg);
+  assert.ok(Math.abs(entry.water - 12.35 * 28.3495) < 0.00001);
+  assert.strictEqual(entry.roast, 'dark');
+  await pg.click('.roast-btn[data-r="light"]');
+  await reload(pg);
+  await pg.click('#repeatLastBtn');
+  assert.strictEqual(await pg.inputValue('#tempSlider'), '89');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '12.35');
+  assert.ok(await pg.isChecked('[name="fixed"][value="water"]'));
+  await target.close();
+  await pg.close();
+});
+
+test('calcolatore: corregge i rapporti dei link prima di calcolare acqua e procedura', async () => {
+  const pg = await browser.newPage({ locale: 'it-IT' });
+  await pg.goto(base + '?m=v60&d=20&r=99');
+  await pg.waitForSelector('html[data-ready]');
+  assert.strictEqual(await pg.inputValue('#ratioSlider'), '17');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '340');
+  assert.match(await pg.textContent('#mSteps'), /340 g/);
+  assert.match(await pg.textContent('#resultBanner'), /340 g/);
+  await pg.goto(base + '?m=coldbrew&cb=rtd&d=Infinity');
+  await pg.waitForSelector('html[data-ready]');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '840');
+  assert.strictEqual(await pg.inputValue('#ratioSlider'), '14');
+  await pg.click('.preset[data-i="1"]');
+  await pg.click('[data-cb="conc"]');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '1000');
+  assert.strictEqual(await pg.inputValue('#doseInput'), '125');
+  await setUnits(pg, 'imperial');
+  assert.match(await pg.textContent('#mSteps'), /35,27 oz/);
+  await pg.close();
+});
+
+test('ricerca diario: combina note, ricetta e metodo su tutte le pagine e ripete una vecchia voce', async () => {
+  const pg = await browser.newPage({ locale: 'it-IT' });
+  const entries = mkEntries(65);
+  Object.assign(entries[0], { method: 'coldbrew', methodName: 'Cold Brew', dose: 60, water: 960, ratio: 16,
+    recipe: 'hoffmanncb', recipeTag: 'Metodo Hoffmann', cbMode: 'rtd', note: 'Caffè del mattino' });
+  entries[1].note = 'Caffe di sera';
+  await seedLegacy(pg, entries);
+  await go(pg);
+  assert.strictEqual(await pg.locator('.diary-item').count(), 50);
+  await pg.fill('#diarySearch', '  CAFFE ');
+  assert.strictEqual(await pg.locator('.diary-item').count(), 2);
+  assert.ok(await pg.isHidden('#diaryMore'));
+  await pg.click('.diary-filter-chip[data-f="coldbrew"]');
+  assert.strictEqual(await pg.textContent('#diaryCount'), '1 di 65 infusioni');
+  await pg.fill('#diarySearch', 'nessun risultato');
+  assert.match(await pg.innerText('#diaryCount'), /Nessuna infusione/);
+  await pg.click('#langBtn');
+  assert.match(await pg.innerText('#diaryCount'), /No matching brews/);
+  await pg.click('#diaryReset');
+  assert.strictEqual(await pg.locator('.diary-item').count(), 50);
+  await pg.fill('#diarySearch', 'hoffmann');
+  await pg.click('.diary-repeat');
+  assert.strictEqual(await pg.textContent('#mName'), 'Cold Brew');
+  assert.strictEqual(await pg.inputValue('#waterInput'), '960');
+  assert.strictEqual(await pg.getAttribute('#cbToggle .active', 'data-cb'), 'rtd');
+  assert.strictEqual(await pg.getAttribute('.recipe-chip.active', 'data-r'), 'hoffmanncb');
+  assert.strictEqual((await readDiaryDB(pg)).length, 65);
+  await pg.click('#diaryReset');
+  await pg.click('.diary-filter-chip[data-f="coldbrew"]');
+  await pg.click('.diary-del');
+  await pg.click('.diary-del.confirm');
+  assert.ok(await pg.isHidden('#diaryFilter'));
+  assert.strictEqual(await pg.locator('.diary-item').count(), 50);
+  await pg.close();
+});
+
+test('timer cold brew: il diario conserva la ricetta di partenza anche dopo un cambio e un riavvio', async () => {
+  const pg = await browser.newPage({ locale: 'it-IT' });
+  await go(pg);
+  await pg.click('.tab[data-m="coldbrew"]');
+  await pg.click('.recipe-chip[data-r="toddy"]');
+  await pg.click('#openTimerBtn');
+  await pg.click('#timerLongformStart');
+  await pg.click('#timerClose');
+  await pg.click('.recipe-chip[data-r="hoffmanncb"]');
+  await reload(pg);
+  await pg.click('#openTimerBtn');
+  assert.match(await pg.textContent('#timerLongformRecipe'), /Toddy.*100 g → 500 g/);
+  await pg.click('#timerSaveDiaryLongform');
+  await pg.click('#diarySaveBtn');
+  const [entry] = await readDiaryDB(pg);
+  assert.deepStrictEqual([entry.recipe, entry.cbMode, entry.water, entry.dose, entry.ratio], ['toddy', 'conc', 500, 100, 5]);
+  await pg.click('#timerLongformReset');
+  assert.match(await pg.innerText('#timerLongformInfo'), /12 ore/);
+  await pg.click('#timerClose');
+  // Il timer precedente al salvataggio della ricetta non conteneva il rapporto.
+  await pg.evaluate(() => localStorage.setItem('coffee-timer-coldbrew-v1', JSON.stringify({
+    end: Date.now() + 3600000, hours: 20, dose: 80, water: 640
+  })));
+  await pg.click('#openTimerBtn');
+  await pg.click('#timerSaveDiaryLongform');
+  await pg.click('#diarySaveBtn');
+  const [legacy] = await readDiaryDB(pg);
+  assert.deepStrictEqual([legacy.cbMode, legacy.ratio, legacy.water, legacy.recipe], ['conc', 8, 640, undefined]);
+  await pg.close();
+});
+
+test('ricette: temperatura e tempi coerenti nella procedura, nel timer e dopo un riavvio offline', async () => {
+  const pg = await browser.newPage({ locale: 'it-IT' });
+  await go(pg);
+  await pg.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await pg.click('.tab[data-m="switch"]');
+  await pg.click('.recipe-chip[data-r="hoffmannswitch"]');
+  assert.strictEqual(await pg.inputValue('#tempSlider'), '95');
+  await pg.click('.recipe-chip[data-r="kasuyahybrid"]');
+  await pg.fill('#tempSlider', '91');
+  await pg.context().setOffline(true);
+  await reload(pg);
+  assert.match(await pg.textContent('#mSpecs'), /91 °C.*3:00/);
+  assert.match(await pg.textContent('#mSteps'), /91 °C[\s\S]*70 °C/);
+  await pg.click('#openTimerBtn');
+  assert.match(await pg.textContent('#timerStepDetail'), /91 °C/);
+  await pg.click('#timerClose');
+  await pg.click('.tab[data-m="aeropress"]');
+  await pg.click('.recipe-chip[data-r="adler"]');
+  await pg.fill('#tempSlider', '82');
+  assert.match(await pg.textContent('#mSteps'), /82 °C/);
+  await pg.click('#openTimerBtn');
+  await pg.click('#timerNextStep');
+  assert.match(await pg.textContent('#timerManualTitle'), /82 °C/);
+  await pg.close();
+});
+
+test('layout: dosi affiancate e tutti i metodi raggiungibili senza scorrimento orizzontale su telefono', async () => {
+  const pg = await browser.newPage({ locale: 'it-IT' });
+  await go(pg);
+  await pg.evaluate(() => document.fonts.ready);
+  for (const width of [320, 375, 420]) {
+    await pg.setViewportSize({ width, height: 812 });
+    const problems = await pg.evaluate(() => {
+      const out = [];
+      for (const button of [...document.querySelectorAll('.tab')]) {
+        document.querySelector(`.tab[data-m="${button.dataset.m}"]`).click();
+        const rect = id => document.getElementById(id).getBoundingClientRect();
+        if (document.documentElement.scrollWidth > innerWidth || rect('waterInput').right > innerWidth ||
+            rect('doseInput').top !== rect('waterInput').top || rect('waterInput').bottom > innerHeight) out.push(button.dataset.m);
+      }
+      return out;
+    });
+    assert.deepStrictEqual(problems, [], 'larghezza ' + width);
+  }
+  await pg.close();
+});

@@ -25,9 +25,9 @@ export const isCustom = (u = units()) => Object.keys(DEFAULT_UNITS).some(k => u[
 const decimalSep = () => (state.lang === 'en' ? '.' : ',');
 const num = s => parseFloat(String(s).replace(',', '.'));
 
-// Numero con poche cifre significative: 2 decimali sotto 10, 1 oltre; niente zeri finali
+// La precisione delle once coincide con quella dei campi, anche sopra 10 oz.
 function fmtAmount(x) {
-  const s = (x < 10 ? x.toFixed(2) : x.toFixed(1)).replace(/\.?0+$/, '');
+  const s = x.toFixed(2).replace(/\.?0+$/, '');
   return s.replace('.', decimalSep());
 }
 export const gToOz = g => g / G_PER_OZ;
@@ -36,7 +36,7 @@ export const cToF = c => c * 9 / 5 + 32;
 
 // Valore per i campi di input (dose/acqua) nell'unità corrente
 export function massForInput(g) {
-  return isOz() ? Math.round(gToOz(g) * 100) / 100 : Math.round(g * 2) / 2;
+  return isOz() ? Math.round(gToOz(g) * 100) / 100 : Math.round(g * 10) / 10;
 }
 export function massFromInput(x) { return isOz() ? ozToG(x) : x; }
 

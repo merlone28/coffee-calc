@@ -1,8 +1,8 @@
 import { ROAST, fmt } from './core.js';
-import { METHODS } from './data/methods.js';
-import { RECIPES, activeRecipe } from './data/recipes.js';
+import { METHODS, ORDER } from './data/methods.js';
+import { RECIPES } from './data/recipes.js';
 import { t } from './i18n.js';
-import { $, getVals, renderFreshness, save, state } from './app.js';
+import { $, currentBrew, loadBrew, renderFreshness, save, state } from './app.js';
 import { render } from './render.js';
 import { timer } from './timer.js';
 import { showToast } from './share.js';
@@ -38,7 +38,9 @@ export function sanitizeEntry(raw) {
     methodName: str(raw.methodName, 80), dose, water, ratio,
     rating: Math.round(num(raw.rating, 0, 5) || 0), note: str(raw.note, 1000)
   };
-  if (typeof raw.method === 'string' && METHODS[raw.method]) e.method = raw.method;
+  if (ORDER.includes(raw.method)) e.method = raw.method;
+  if (raw.fixed === 'dose' || raw.fixed === 'water') e.fixed = raw.fixed;
+  if (typeof raw.roast === 'string' && Object.hasOwn(ROAST, raw.roast)) e.roast = raw.roast;
   const temp = num(raw.temp, 0, 100); if (temp != null && temp > 0) e.temp = temp;
   const tds = num(raw.tds, TDS_RANGE.min, TDS_RANGE.max); if (tds != null) e.tds = tds;
   const out = num(raw.out, 1, 50000); if (out != null) e.out = out;
@@ -74,7 +76,7 @@ function renderDiaryStats(diary) {
   if (!diary.length) { el.classList.add('hidden'); return; }
   const rated = diary.filter(e => e.rating > 0);
   const avg = rated.length ? (rated.reduce((s, e) => s + e.rating, 0) / rated.length) : 0;
-  const counts = {};
+  const counts = Object.create(null);
   diary.forEach(e => { counts[e.methodName] = (counts[e.methodName] || 0) + 1; });
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
   const streak = computeStreak(diary);
@@ -99,42 +101,64 @@ export function renderDiary() {
     $('diaryStorageExport').textContent = t('diaryExportNow');
   }
 
-  // Filtro per metodo
+  $('diaryTools').classList.toggle('hidden', !diary.length);
+  $('diarySearch').placeholder = t('diarySearch');
+  $('diaryReset').textContent = t('diaryReset');
+  if (!diary.length) $('diarySearch').value = '';
   const methodsPresent = [...new Set(diary.map(e => e.method))].filter(k => METHODS[k]);
   const fWrap = $('diaryFilter');
-  if (methodsPresent.length > 1 && !compareMode) {
-    if (diaryFilter && !methodsPresent.includes(diaryFilter)) diaryFilter = null;
-    fWrap.innerHTML = `<button class="diary-filter-chip ${!diaryFilter ? 'active' : ''}" data-f="">${t('diaryFilterAll')}</button>` +
-      methodsPresent.map(k => `<button class="diary-filter-chip ${diaryFilter === k ? 'active' : ''}" data-f="${k}">${METHODS[k].name}</button>`).join('');
-    fWrap.classList.remove('hidden');
-    fWrap.querySelectorAll('.diary-filter-chip').forEach(b =>
-      b.addEventListener('click', () => { diaryFilter = b.dataset.f || null; diaryVisible = DIARY_PAGE; renderDiary(); }));
-  } else {
-    fWrap.classList.add('hidden');
-    if (compareMode) diaryFilter = null;
-  }
+  if (methodsPresent.length < 2 || !methodsPresent.includes(diaryFilter)) diaryFilter = null;
+  fWrap.classList.toggle('hidden', methodsPresent.length < 2);
+  fWrap.innerHTML = ['', ...methodsPresent].map(k =>
+    `<button class="diary-filter-chip" data-f="${k}">${k ? METHODS[k].name : t('diaryFilterAll')}</button>`).join('');
+  renderDiaryList(diary);
+  renderRepeatBanner();
+  renderInsights();
+}
 
-  const shown = diaryFilter ? diary.filter(e => e.method === diaryFilter) : diary;
+const searchText = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+// Cerca in tutto il diario prima della paginazione. Statistiche, grafici e backup restano completi.
+function renderDiaryList(diary) {
+  const query = searchText($('diarySearch').value);
+  const shown = diary.filter(e => {
+    if (diaryFilter && e.method !== diaryFilter) return false;
+    if (!query) return true;
+    const recipe = RECIPES[e.method]?.find(r => r.id === e.recipe);
+    return searchText([e.methodName, e.recipeTag, recipe?.author, recipe?.title[state.lang], e.note].join(' ')).includes(query);
+  });
+  $('diaryFilter').querySelectorAll('button').forEach(b => {
+    const active = b.dataset.f === (diaryFilter || '');
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', active);
+  });
+  $('diaryMatches').classList.toggle('hidden', !query && !diaryFilter);
+  $('diaryCount').textContent = t('diaryMatches')(shown.length, diary.length);
   const xIcon = '<svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
   const penIcon = '<svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>';
   const more = $('diaryMore');
   more.classList.toggle('hidden', shown.length <= diaryVisible);
-  more.textContent = t('diaryShowMore')(Math.min(DIARY_PAGE, shown.length - diaryVisible));
+  more.textContent = t('diaryShowMore')(Math.max(0, Math.min(DIARY_PAGE, shown.length - diaryVisible)));
   $('diaryList').innerHTML = shown.slice(0, diaryVisible).map(e => {
     const date = new Date(e.date).toLocaleDateString(t('localeCode'), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const stars = e.rating ? `<div class="diary-stars-display">${'★'.repeat(e.rating)}${'☆'.repeat(5 - e.rating)}</div>` : '';
     const noteClamp = e.note && e.note.length > 90 ? ' clamp' : '';
     const note = e.note ? `<div class="diary-item-note${noteClamp}" data-id="${e.id}">"${escapeHtml(e.note)}"</div>` : '';
     const temp = e.temp ? ` · ${e.temp} °C` : '';
-    const check = compareMode ? `<input type="checkbox" class="diary-compare-check" data-id="${e.id}" ${compareSelected.includes(String(e.id)) ? 'checked' : ''}>` : '';
+    const label = escapeHtml(e.methodName + ' · ' + date);
+    const check = compareMode ? `<input type="checkbox" class="diary-compare-check" aria-label="${label}" data-id="${e.id}" ${compareSelected.includes(String(e.id)) ? 'checked' : ''}>` : '';
+    const repeat = !compareMode && ORDER.includes(e.method)
+      ? `<button type="button" class="diary-action-btn diary-repeat" data-id="${e.id}" aria-label="${t('repeatLastBtn')} ${label}">${t('repeatLastBtn')}</button>` : '';
     const actions = compareMode ? '' :
       `<button class="diary-edit" data-id="${e.id}" title="${t('diaryEditTitle')}" aria-label="${t('diaryEditTitle')}">${penIcon}</button>` +
       `<button class="diary-del" data-id="${e.id}" aria-label="${t('ariaDelete')}">${xIcon}</button>`;
     return `<div class="diary-item">
       <div class="diary-item-top">
-        ${check}<span class="diary-item-method">${escapeHtml(e.methodName)}${e.recipeTag ? ' · ' + escapeHtml(e.recipeTag) : ''}</span>
-        <span class="diary-item-date">${date}</span>
-        ${actions}
+        ${check}<div class="diary-item-title">
+          <div class="diary-item-method">${escapeHtml(e.methodName)}${e.recipeTag ? ' · ' + escapeHtml(e.recipeTag) : ''}</div>
+          <div class="diary-item-date">${date}</div>
+        </div>
+        ${repeat}${actions}
       </div>
       <div class="diary-item-recipe">${fmt(e.dose)} g → ${fmt(e.water)} g · 1:${e.ratio}${temp}</div>
       ${eyLine(e)}${stars}${note}
@@ -162,8 +186,6 @@ export function renderDiary() {
     $('diaryList').querySelectorAll('.diary-item-note').forEach(n =>
       n.addEventListener('click', () => n.classList.toggle('clamp')));
   }
-  renderRepeatBanner();
-  renderInsights();
 }
 
 // ===== Confronto ricette =====
@@ -212,7 +234,16 @@ function openCompare(id1, id2) {
   document.body.style.overflow = 'hidden';
 }
 
-// ===== Ripeti ultima infusione =====
+// ===== Ripeti un'infusione dal diario o dal banner =====
+function repeatBrew(entry) {
+  if (!entry || !ORDER.includes(entry.method)) return;
+  loadBrew(entry);
+  render();
+  showToast(t('recipeReloaded'));
+  $('mName').focus({ preventScroll: true });
+  $('methodCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+}
+
 function renderRepeatBanner() {
   const diary = loadDiary();
   const wrap = $('repeatBanner');
@@ -307,7 +338,7 @@ export function commitBackup(plan) {
   let settingsMsg = '';
   const s = plan.settings;
   if (s) {
-    if (s.roast && ROAST[s.roast]) state.roast = s.roast;
+    if (typeof s.roast === 'string' && Object.hasOwn(ROAST, s.roast)) state.roast = s.roast;
     if ('roastDate' in s) {
       state.roastDate = s.roastDate || null;
       $('roastDateInput').value = state.roastDate || '';
@@ -338,7 +369,25 @@ export function initDiary() {
   $('diaryTds').addEventListener('input', renderEyPreview);
   $('diaryOut').addEventListener('input', renderEyPreview);
   $('diaryStorageExport').addEventListener('click', () => $('diaryExportBtn').click());
-  $('diaryMore').addEventListener('click', () => { diaryVisible += DIARY_PAGE; renderDiary(); });
+  function filterDiary() {
+    diaryVisible = DIARY_PAGE;
+    $('diaryList').scrollTop = 0;
+    renderDiaryList(loadDiary());
+  }
+  $('diarySearch').addEventListener('input', filterDiary);
+  $('diaryFilter').addEventListener('click', e => {
+    const chip = e.target.closest('[data-f]');
+    if (!chip) return;
+    diaryFilter = chip.dataset.f || null;
+    filterDiary();
+  });
+  $('diaryReset').addEventListener('click', () => {
+    diaryFilter = null;
+    $('diarySearch').value = '';
+    filterDiary();
+    $('diarySearch').focus();
+  });
+  $('diaryMore').addEventListener('click', () => { diaryVisible += DIARY_PAGE; renderDiaryList(loadDiary()); });
   onDiaryStoreError(() => showToast(t('diaryStorageError')));
   $('diaryImportBtn').addEventListener('click', () => $('diaryImportFile').click());
   $('diaryImportFile').addEventListener('change', (e) => {
@@ -351,20 +400,10 @@ export function initDiary() {
     };
     reader.readAsText(file);
   });
-  $('repeatLastBtn').addEventListener('click', () => {
-    const diary = loadDiary();
-    if (!diary.length) return;
-    const last = diary[0];
-    if (!METHODS[last.method]) return;
-    state.method = last.method;
-    state.vals[last.method] = { dose: last.dose, ratio: last.ratio };
-    if (last.temp) state.vals[last.method].temp = last.temp;
-    if (last.recipe && RECIPES[last.method] && RECIPES[last.method].find(r => r.id === last.recipe)) state.vals[last.method].recipe = last.recipe;
-    if (METHODS[last.method].coldbrew && last.cbMode) state.cbMode = last.cbMode;
-    save();
-    render();
-    showToast(t('recipeReloaded'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('repeatLastBtn').addEventListener('click', () => repeatBrew(loadDiary()[0]));
+  $('diaryList').addEventListener('click', e => {
+    const b = e.target.closest('.diary-repeat');
+    if (b) repeatBrew(loadDiary().find(entry => String(entry.id) === b.dataset.id));
   });
   $('diaryStars').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     pendingRating = parseInt(b.dataset.v, 10);
@@ -400,11 +439,7 @@ export function initDiary() {
     $('diaryOverlay').classList.remove('show');
     showToast(t('diarySaved'));
   });
-  $('diaryAddBtn').addEventListener('click', () => {
-    const key = state.method, m = METHODS[key], v = getVals(key);
-    const arD = activeRecipe(key);
-    openDiaryForm({ method: key, methodName: m.name, dose: v.dose, water: Math.round(v.dose * v.ratio), ratio: v.ratio, temp: m.temp ? v.temp : undefined, cbMode: m.coldbrew ? state.cbMode : undefined, recipe: arD ? arD.id : undefined, recipeTag: arD ? arD.chip : undefined });
-  });
+  $('diaryAddBtn').addEventListener('click', () => openDiaryForm(currentBrew()));
   $('timerSaveDiaryGuided').addEventListener('click', () => { if (timer.snapshot) openDiaryForm(timer.snapshot); });
   $('timerSaveDiaryManual').addEventListener('click', () => { if (timer.snapshot) openDiaryForm(timer.snapshot); });
   $('timerSaveDiaryLongform').addEventListener('click', () => { if (timer.snapshot) openDiaryForm(timer.snapshot); });

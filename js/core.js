@@ -1,7 +1,8 @@
 import { t } from './i18n.js';
 import { state } from './app.js';
 
-export const fmt = n => (Math.round(n * 2) / 2).toLocaleString('it-IT');
+// I pesi passano anche per convertText: niente separatore delle migliaia (es. 1000 g).
+export const fmt = n => String(Math.round(n * 10) / 10).replace('.', state.lang === 'en' ? '.' : ',');
 export const W = (n) => `<span class="step-water">${fmt(n)} g</span>`;
 export const T = (t) => `<span class="step-time">${t}</span>`;
 
@@ -26,13 +27,3 @@ export const ICON = {
 
 export const ROAST = { light: { tempDelta: 2 }, medium: { tempDelta: 0 }, dark: { tempDelta: -3 } };
 export function roastNote(r) { return r === 'light' ? t('roastLightNote') : r === 'dark' ? t('roastDarkNote') : ''; }
-export function val2(key, val) {
-  if (key !== 'Temperatura' && key !== 'Temperature') return val;
-  const delta = ROAST[state.roast || 'medium'].tempDelta;
-  if (!delta) return val;
-  return val.replace(/(\d+)(?:–(\d+))?\s*°C/, (m, a, b) => {
-    const na = parseInt(a, 10) + delta;
-    const nb = b ? parseInt(b, 10) + delta : null;
-    return nb != null ? `${na}–${nb} °C` : `${na} °C`;
-  });
-}
